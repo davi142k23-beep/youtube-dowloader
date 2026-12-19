@@ -1,0 +1,32 @@
+name: yt-dlp downloads
+on:
+  push:
+    branches: [claude-downloads]
+    paths: [urls.txt]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar yt-dlp e ffmpeg
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          python3 -m pip install -q -U yt-dlp
+      - name: Baixar
+        run: |
+          mkdir -p downloads
+          while read -r url; do
+            [ -z "$url" ] && continue
+            yt-dlp --no-warnings -f "bv*[height<=1080]+ba/b" --merge-output-format mp4 \
+              --write-auto-subs --write-subs --sub-langs "pt.*,en.*" --convert-subs srt \
+              --write-info-json -o "downloads/%(id)s.%(ext)s" "$url" 2>&1 | tail -5 | tee -a downloads/log.txt || true
+          done < urls.txt
+          ls -la downloads | tee -a downloads/log.txt
+      - name: Salvar no branch
+        run: |
+          git config user.name "yt-dlp-bot"; git config user.email "bot@users.noreply.github.com"
+          find downloads -size +95M -delete
+          git add downloads && git commit -m "downloads [skip ci]" && git push || echo "nada novo"
